@@ -13,15 +13,12 @@ let pool;
 async function initializeDatabase() {
   let connection;
   try {
-    // 1. Connect without database name first
     connection = await mysql.createConnection(dbConfig);
     
-    // 2. Create database if not exists
     const dbName = process.env.DB_NAME || 'store_rating_db';
     await connection.query(`CREATE DATABASE IF NOT EXISTS \`${dbName}\``);
     console.log(`Database "${dbName}" checked/created.`);
     
-    // 3. Create pool with the database specified
     pool = mysql.createPool({
       ...dbConfig,
       database: dbName,
@@ -30,8 +27,6 @@ async function initializeDatabase() {
       queueLimit: 0
     });
 
-    // 4. Create Tables
-    // Create 'stores' table first
     await pool.query(`
       CREATE TABLE IF NOT EXISTS stores (
         id INT AUTO_INCREMENT PRIMARY KEY,
@@ -43,7 +38,6 @@ async function initializeDatabase() {
     `);
     console.log('Table "stores" checked/created.');
 
-    // Create 'users' table (which links to stores for store_owner role)
     await pool.query(`
       CREATE TABLE IF NOT EXISTS users (
         id INT AUTO_INCREMENT PRIMARY KEY,
@@ -59,7 +53,6 @@ async function initializeDatabase() {
     `);
     console.log('Table "users" checked/created.');
 
-    // Create 'ratings' table
     await pool.query(`
       CREATE TABLE IF NOT EXISTS ratings (
         id INT AUTO_INCREMENT PRIMARY KEY,
@@ -74,12 +67,11 @@ async function initializeDatabase() {
     `);
     console.log('Table "ratings" checked/created.');
 
-    // 5. Create default Admin if not exists
     const [adminRows] = await pool.query('SELECT * FROM users WHERE role = "admin" LIMIT 1');
     if (adminRows.length === 0) {
-      const adminName = 'System Administrator User'; // 25 chars (>= 20)
+      const adminName = 'System Administrator User';
       const adminEmail = 'admin@dashboard.com';
-      const adminPassword = 'Admin123!'; // 9 chars (8-16, 1 uppercase, 1 special)
+      const adminPassword = 'Admin123!';
       const adminAddress = 'System Administrator Main HQ, Suite 100, Admin City';
       const hashedPassword = await bcrypt.hash(adminPassword, 10);
       
@@ -100,7 +92,6 @@ async function initializeDatabase() {
   }
 }
 
-// Export the query helper and initialization
 module.exports = {
   initializeDatabase,
   query: (sql, params) => pool.query(sql, params),

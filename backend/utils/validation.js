@@ -1,6 +1,5 @@
 function validateEmail(email) {
   if (!email || typeof email !== 'string') return false;
-  // Standard email validation regex
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   return emailRegex.test(email);
 }
@@ -19,11 +18,8 @@ function validateAddress(address) {
 
 function validatePassword(password) {
   if (!password || typeof password !== 'string') return false;
-  // 8-16 characters
   if (password.length < 8 || password.length > 16) return false;
-  // At least one uppercase letter
   const hasUppercase = /[A-Z]/.test(password);
-  // At least one special character (non-alphanumeric)
   const hasSpecial = /[^A-Za-z0-9]/.test(password);
   
   return hasUppercase && hasSpecial;

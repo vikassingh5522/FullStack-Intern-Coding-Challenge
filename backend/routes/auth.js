@@ -8,7 +8,6 @@ const { authenticateToken } = require('../middleware/auth');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'supersecretkey12345';
 
-// 1. Normal User Registration
 router.post('/register', async (req, res) => {
   const { name, email, password, address } = req.body;
 
@@ -18,7 +17,6 @@ router.post('/register', async (req, res) => {
   }
 
   try {
-    // Check if email already exists
     const [existing] = await db.query('SELECT id FROM users WHERE email = ?', [email]);
     if (existing.length > 0) {
       return res.status(400).json({ error: 'Email already registered.' });
@@ -48,7 +46,6 @@ router.post('/register', async (req, res) => {
   }
 });
 
-// 2. Login
 router.post('/login', async (req, res) => {
   const { email, password } = req.body;
 
@@ -91,7 +88,6 @@ router.post('/login', async (req, res) => {
   }
 });
 
-// 3. Change Password
 router.post('/change-password', authenticateToken, async (req, res) => {
   const { newPassword } = req.body;
 

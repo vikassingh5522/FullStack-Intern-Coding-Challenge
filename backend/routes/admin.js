@@ -5,10 +5,8 @@ const db = require('../db');
 const { validateUserData, validatePassword } = require('../utils/validation');
 const { authenticateToken, requireRole } = require('../middleware/auth');
 
-// Protect all routes in this router: Admin only
 router.use(authenticateToken, requireRole(['admin']));
 
-// 1. Dashboard Stats
 router.get('/dashboard-stats', async (req, res) => {
   try {
     const [[{ totalUsers }]] = await db.query('SELECT COUNT(*) AS totalUsers FROM users');
@@ -22,41 +20,34 @@ router.get('/dashboard-stats', async (req, res) => {
   }
 });
 
-// 2. Add New Store (Creates a store and a store owner user)
 router.post('/stores', async (req, res) => {
   const { name, email, address, password } = req.body;
 
-  // Validate store details (using user validation since constraints match)
   const validation = validateUserData({ name, email, password, address });
   if (!validation.isValid) {
     return res.status(400).json({ error: validation.errors.join(' ') });
   }
 
   try {
-    // Check email uniqueness in users and stores
     const [existingUser] = await db.query('SELECT id FROM users WHERE email = ?', [email]);
     const [existingStore] = await db.query('SELECT id FROM stores WHERE email = ?', [email]);
     if (existingUser.length > 0 || existingStore.length > 0) {
       return res.status(400).json({ error: 'Email already in use for a store or user.' });
     }
 
-    // Hash owner password
     const hashedPassword = await bcrypt.hash(password, 10);
 
-    // Start database transaction
     const pool = db.getPool();
     const conn = await pool.getConnection();
     try {
       await conn.beginTransaction();
 
-      // Insert Store
       const [storeResult] = await conn.query(
         'INSERT INTO stores (name, email, address) VALUES (?, ?, ?)',
         [name, email, address]
       );
       const storeId = storeResult.insertId;
 
-      // Insert User (Store Owner)
       await conn.query(
         'INSERT INTO users (name, email, password, address, role, store_id) VALUES (?, ?, ?, ?, "store_owner", ?)',
         [name, email, hashedPassword, address, storeId]
@@ -76,7 +67,6 @@ router.post('/stores', async (req, res) => {
   }
 });
 
-// 3. Add New User (Admin or Normal User)
 router.post('/users', async (req, res) => {
   const { name, email, password, address, role } = req.body;
 
@@ -108,11 +98,9 @@ router.post('/users', async (req, res) => {
   }
 });
 
-// 4. View Stores with Ratings, Filtering, and Sorting
 router.get('/stores', async (req, res) => {
   const { name, email, address, sortField, sortOrder } = req.query;
 
-  // Sorting setup and Whitelist check
   const allowedSortFields = ['name', 'email', 'address', 'average_rating'];
   const allowedSortOrders = ['ASC', 'DESC'];
 
@@ -159,7 +147,6 @@ router.get('/stores', async (req, res) => {
   }
 });
 
-// 5. View Users with Sorting and Filtering
 router.get('/users', async (req, res) => {
   const { name, email, address, role, sortField, sortOrder } = req.query;
 

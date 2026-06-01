@@ -23,7 +23,6 @@ const apiRequest = async (endpoint, options = {}) => {
 };
 
 export const api = {
-  // Auth
   login: (email, password) => 
     apiRequest('/auth/login', {
       method: 'POST',
@@ -42,7 +41,6 @@ export const api = {
       body: JSON.stringify({ newPassword }),
     }),
 
-  // Admin
   getStats: () => apiRequest('/admin/dashboard-stats'),
   
   addStore: (storeData) =>
@@ -67,7 +65,6 @@ export const api = {
     return apiRequest(`/admin/users?${params}`);
   },
 
-  // Normal User
   getUserStores: (filters = {}) => {
     const params = new URLSearchParams(filters).toString();
     return apiRequest(`/user/stores?${params}`);
@@ -79,7 +76,6 @@ export const api = {
       body: JSON.stringify({ storeId, rating }),
     }),
 
-  // Store Owner
   getStoreOwnerDashboard: (filters = {}) => {
     const params = new URLSearchParams(filters).toString();
     return apiRequest(`/store-owner/dashboard?${params}`);

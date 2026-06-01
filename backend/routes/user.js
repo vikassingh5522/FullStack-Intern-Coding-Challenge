@@ -3,10 +3,8 @@ const router = express.Router();
 const db = require('../db');
 const { authenticateToken, requireRole } = require('../middleware/auth');
 
-// Protect all routes: User only
 router.use(authenticateToken, requireRole(['user']));
 
-// 1. View Stores with Search and User's Rating
 router.get('/stores', async (req, res) => {
   const { name, address, sortField, sortOrder } = req.query;
   const userId = req.user.id;
@@ -54,7 +52,6 @@ router.get('/stores', async (req, res) => {
   }
 });
 
-// 2. Submit or Modify Store Rating
 router.post('/ratings', async (req, res) => {
   const { storeId, rating } = req.body;
   const userId = req.user.id;
@@ -70,13 +67,11 @@ router.post('/ratings', async (req, res) => {
   }
 
   try {
-    // Verify store exists
     const [store] = await db.query('SELECT id FROM stores WHERE id = ?', [parsedStoreId]);
     if (store.length === 0) {
       return res.status(404).json({ error: 'Store not found' });
     }
 
-    // Insert or update rating
     await db.query(
       `INSERT INTO ratings (user_id, store_id, rating) 
        VALUES (?, ?, ?) 
