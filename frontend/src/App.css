@@ -1,0 +1,4 @@
+/* App-specific custom CSS transitions */
+.transition-all-300 {
+  transition: all 0.3s ease;
+}

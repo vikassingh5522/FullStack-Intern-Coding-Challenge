@@ -1,0 +1,64 @@
+# Dependency directories
+node_modules/
+**/node_modules/
+
+# Build and distribution files
+dist/
+**/dist/
+dist-ssr/
+**/dist-ssr/
+build/
+**/build/
+out/
+**/out/
+
+# Environment configurations and secrets (DO NOT COMMIT)
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+*.env
+**/.env
+**/.env.local
+**/.env.*.local
+
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+**/logs
+**/*.log
+
+# IDEs / Editor private files
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+.project
+.classpath
+.settings/
+
+# System Files
+.DS_Store
+.DS_Store?
+._*
+Thumbs.db
+ehthumbs.db
+
+# Test coverage
+coverage/
+**/coverage/
+.nyc_output/
+
+# AI Agent / CLI internal caches
+.antigravitycli/
+.gemini/
