@@ -1,224 +1,185 @@
-import React, { useState, useEffect } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { ArrowUpDown, Calendar, Mail, MapPin, Star, Store, Users } from 'lucide-react';
 import { api } from '../utils/api';
-import { 
-  Store, Star, Users, ArrowUpDown, Key, LogOut, 
-  MapPin, Mail, Calendar, Info, Smile, CheckCircle 
-} from 'lucide-react';
+import { EmptyState, Notice, PageHeader, Panel, RatingStars, RawDataPanel, StatCard, TopBar } from './ui';
+
+function SortHeader({ label, onClick, align = 'left' }) {
+  return (
+    <th className={`px-4 py-3 ${align === 'right' ? 'text-right' : 'text-left'}`}>
+      <button
+        type="button"
+        onClick={onClick}
+        className={`inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wide text-slate-500 transition hover:text-slate-900 ${
+          align === 'right' ? 'justify-end' : ''
+        }`}
+      >
+        {label}
+        <ArrowUpDown className="h-3.5 w-3.5" />
+      </button>
+    </th>
+  );
+}
+
+function formatDate(value) {
+  if (!value) return '-';
+  return new Date(value).toLocaleString(undefined, {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
 
 export default function StoreOwnerDashboard({ user, onLogout, onChangePasswordClick }) {
   const [dashboardData, setDashboardData] = useState({ averageRating: 0, ratings: [] });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  
-  // Sort states
-  const [sortConfig, setSortConfig] = useState({
-    sortField: 'created_at',
-    sortOrder: 'DESC'
-  });
-
-  const fetchDashboardData = async () => {
-    setLoading(true);
-    try {
-      const data = await api.getStoreOwnerDashboard(sortConfig);
-      setDashboardData(data);
-    } catch (err) {
-      setError(err.message || 'Failed to fetch dashboard data');
-    } finally {
-      setLoading(false);
-    }
-  };
+  const [sortConfig, setSortConfig] = useState({ sortField: 'created_at', sortOrder: 'DESC' });
 
   useEffect(() => {
-    fetchDashboardData();
+    let cancelled = false;
+    async function loadDashboard() {
+      setLoading(true);
+      setError('');
+      try {
+        const data = await api.getStoreOwnerDashboard(sortConfig);
+        if (!cancelled) setDashboardData(data);
+      } catch (err) {
+        if (!cancelled) setError(err.message || 'Failed to fetch dashboard data');
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+    loadDashboard();
+    return () => {
+      cancelled = true;
+    };
   }, [sortConfig]);
 
-  const handleSort = (field) => {
-    const isAsc = sortConfig.sortField === field && sortConfig.sortOrder === 'ASC';
-    setSortConfig({
+  const distribution = useMemo(() => {
+    const counts = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+    dashboardData.ratings.forEach((rating) => {
+      counts[rating.rating] = (counts[rating.rating] || 0) + 1;
+    });
+    return counts;
+  }, [dashboardData.ratings]);
+
+  const toggleSort = (field) => {
+    setSortConfig((current) => ({
       sortField: field,
-      sortOrder: isAsc ? 'DESC' : 'ASC'
-    });
-  };
-
-  const formatDate = (dateString) => {
-    const d = new Date(dateString);
-    return d.toLocaleDateString(undefined, { 
-      year: 'numeric', 
-      month: 'short', 
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit'
-    });
-  };
-
-  // Helper for generating full/empty stars dynamically
-  const renderStars = (rating) => {
-    return (
-      <div className="flex gap-0.5 justify-center">
-        {[1, 2, 3, 4, 5].map((val) => (
-          <Star
-            key={val}
-            className={`w-5 h-5 ${rating >= val ? 'text-yellow-400 fill-yellow-400' : 'text-gray-200'}`}
-          />
-        ))}
-      </div>
-    );
+      sortOrder: current.sortField === field && current.sortOrder === 'ASC' ? 'DESC' : 'ASC',
+    }));
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col">
-      {/* Navbar */}
-      <nav className="bg-white border-b border-gray-200 sticky top-0 z-40 shadow-sm">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between h-16">
-            <div className="flex items-center gap-2">
-              <div className="w-9 h-9 rounded-lg bg-primary-600 flex items-center justify-center text-white shadow-md">
-                <Store className="w-5 h-5" />
-              </div>
-              <span className="text-xl font-bold text-gray-900 tracking-tight">Store Portal</span>
-            </div>
-            
-            <div className="flex items-center gap-4">
-              <div className="hidden md:flex flex-col items-end">
-                <span className="text-sm font-semibold text-gray-800">{user.name}</span>
-                <span className="text-xs text-gray-400">Store Partner</span>
-              </div>
-              
-              <button
-                onClick={onChangePasswordClick}
-                className="flex items-center gap-1.5 px-3 py-1.5 border border-gray-300 text-gray-700 rounded-lg text-sm font-medium hover:bg-gray-50 transition-colors"
-              >
-                <Key className="w-4 h-4" />
-                Change Password
-              </button>
+    <div className="min-h-screen bg-slate-100">
+      <TopBar
+        icon={Store}
+        title="Store Owner Portal"
+        subtitle="Feedback dashboard"
+        user={user}
+        roleLabel="Store Owner"
+        onLogout={onLogout}
+        onChangePasswordClick={onChangePasswordClick}
+      />
 
-              <button
-                onClick={onLogout}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-white bg-red-600 rounded-lg text-sm font-medium hover:bg-red-700 transition-colors shadow-sm"
-              >
-                <LogOut className="w-4 h-4" />
-                Logout
-              </button>
-            </div>
-          </div>
-        </div>
-      </nav>
+      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+        <PageHeader
+          eyebrow="Store performance"
+          title={user?.name || 'Store dashboard'}
+          description="Review your store average rating and the customers who submitted feedback."
+        />
 
-      {/* Main Content */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        
-        {/* Store Title section */}
-        <div className="mb-8">
-          <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">{user.name}</h1>
-          <p className="text-sm text-gray-500 mt-1 flex items-center gap-1.5">
-            <MapPin className="w-4 h-4 text-gray-400" /> {user.address}
-          </p>
+        <div className="mb-6 grid gap-4 lg:grid-cols-[1fr_1fr_1.5fr]">
+          <StatCard icon={Star} label="Average rating" value={Number(dashboardData.averageRating || 0).toFixed(2)} hint="Out of 5" tone="amber" />
+          <StatCard icon={Users} label="Total reviews" value={dashboardData.ratings.length} tone="blue" />
+          <Panel title="Rating distribution" className="min-h-full">
+            <div className="space-y-2 p-4">
+              {[5, 4, 3, 2, 1].map((score) => {
+                const count = distribution[score] || 0;
+                const total = dashboardData.ratings.length || 1;
+                const width = `${Math.round((count / total) * 100)}%`;
+                return (
+                  <div key={score} className="grid grid-cols-[44px_1fr_28px] items-center gap-3 text-xs font-bold text-slate-600">
+                    <span>{score} star</span>
+                    <div className="h-2 rounded-full bg-slate-100">
+                      <div className="h-2 rounded-full bg-amber-400" style={{ width }} />
+                    </div>
+                    <span className="text-right">{count}</span>
+                  </div>
+                );
+              })}
+            </div>
+          </Panel>
         </div>
 
-        {/* Dashboard Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-          {/* Average Rating Hero Card */}
-          <div className="bg-white p-6 rounded-2xl border border-gray-200 shadow-sm flex flex-col items-center justify-center text-center relative overflow-hidden md:col-span-1">
-            <div className="absolute top-0 right-0 p-3 text-gray-150 select-none">
-              <Star className="w-24 h-24 stroke-1 fill-gray-50" />
-            </div>
-            
-            <span className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-1.5 block">Store Score</span>
-            <div className="text-5xl font-black text-gray-950 flex items-baseline gap-1">
-              {dashboardData.averageRating > 0 ? dashboardData.averageRating : '0.0'}
-              <span className="text-sm font-semibold text-gray-400">/ 5</span>
-            </div>
-            <div className="mt-2.5">
-              {renderStars(Math.round(dashboardData.averageRating))}
-            </div>
-            <p className="text-xs text-gray-400 mt-3 font-medium">Average score based on customer ratings</p>
-          </div>
-
-          {/* Customer Reviews Count Card */}
-          <div className="bg-white p-6 rounded-2xl border border-gray-200 shadow-sm flex flex-col justify-center md:col-span-2">
-            <div className="flex items-center gap-4">
-              <div className="w-12 h-12 rounded-xl bg-primary-50 text-primary-600 flex items-center justify-center flex-shrink-0">
-                <Users className="w-6 h-6" />
-              </div>
-              <div>
-                <span className="text-sm text-gray-500 font-medium">Total Reviews Submitted</span>
-                <h3 className="text-4xl font-extrabold text-gray-900 mt-0.5">{dashboardData.ratings.length}</h3>
-              </div>
-            </div>
-            
-            <hr className="my-4 border-gray-150" />
-            
-            <p className="text-xs text-gray-500 font-medium leading-relaxed">
-              Customer reviews offer insights into your store's quality of service. Encourage customers to submit reviews to increase database score and community reach.
-            </p>
-          </div>
-        </div>
-
-        {/* Ratings Table */}
-        <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-          <div className="px-6 py-4 border-b border-gray-150 bg-gray-50">
-            <h3 className="font-bold text-gray-900 text-base">Customer Feedback Ledger</h3>
-          </div>
-
-          <div className="overflow-x-auto">
-            {loading ? (
-              <div className="flex items-center justify-center p-12">
-                <svg className="animate-spin h-8 w-8 text-primary-600" fill="none" viewBox="0 0 24 24">
-                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-                </svg>
-              </div>
-            ) : error ? (
-              <div className="p-8 text-center text-red-600 text-sm font-semibold">{error}</div>
-            ) : (
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="bg-gray-50 border-b border-gray-200 text-xs font-semibold text-gray-500 uppercase tracking-wider select-none">
-                    <th onClick={() => handleSort('name')} className="px-6 py-4 cursor-pointer hover:bg-gray-100">
-                      <div className="flex items-center gap-1">Customer <ArrowUpDown className="w-3.5 h-3.5" /></div>
-                    </th>
-                    <th onClick={() => handleSort('email')} className="px-6 py-4 cursor-pointer hover:bg-gray-100">
-                      <div className="flex items-center gap-1">Email <ArrowUpDown className="w-3.5 h-3.5" /></div>
-                    </th>
-                    <th onClick={() => handleSort('address')} className="px-6 py-4 cursor-pointer hover:bg-gray-100">
-                      <div className="flex items-center gap-1">Customer Address <ArrowUpDown className="w-3.5 h-3.5" /></div>
-                    </th>
-                    <th onClick={() => handleSort('rating')} className="px-6 py-4 cursor-pointer hover:bg-gray-100 text-center w-36">
-                      <div className="flex items-center gap-1 justify-center">Rating Score <ArrowUpDown className="w-3.5 h-3.5" /></div>
-                    </th>
-                    <th onClick={() => handleSort('created_at')} className="px-6 py-4 cursor-pointer hover:bg-gray-100 text-right w-44">
-                      <div className="flex items-center gap-1 justify-end">Date Submitted <ArrowUpDown className="w-3.5 h-3.5" /></div>
-                    </th>
+        <Panel title="Customer feedback ledger" subtitle="Click column headers to change sorting.">
+          {error ? <div className="p-4"><Notice>{error}</Notice></div> : null}
+          {loading ? <div className="p-10 text-center text-sm font-semibold text-slate-500">Loading ratings...</div> : null}
+          {!loading ? (
+            <div className="overflow-x-auto">
+              <table className="min-w-full text-left text-sm">
+                <thead className="border-b border-slate-200 bg-slate-50">
+                  <tr>
+                    <SortHeader label="Customer" onClick={() => toggleSort('name')} />
+                    <SortHeader label="Email" onClick={() => toggleSort('email')} />
+                    <SortHeader label="Address" onClick={() => toggleSort('address')} />
+                    <SortHeader label="Rating" align="right" onClick={() => toggleSort('rating')} />
+                    <SortHeader label="Submitted" align="right" onClick={() => toggleSort('created_at')} />
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-150 text-sm text-gray-700">
+                <tbody className="divide-y divide-slate-100">
                   {dashboardData.ratings.length === 0 ? (
-                    <tr>
-                      <td colSpan="5" className="px-6 py-12 text-center text-gray-500">No ratings have been submitted for your store yet.</td>
-                    </tr>
+                    <tr><td colSpan="5"><EmptyState title="No ratings yet" description="Ratings will appear here after customers review your store." /></td></tr>
                   ) : (
-                    dashboardData.ratings.map((r, i) => (
-                      <tr key={i} className="hover:bg-gray-50 transition-colors">
-                        <td className="px-6 py-4 font-bold text-gray-900">{r.name}</td>
-                        <td className="px-6 py-4 text-gray-600">{r.email}</td>
-                        <td className="px-6 py-4 text-gray-500 truncate max-w-xs">{r.address}</td>
-                        <td className="px-6 py-4 text-center">
-                          <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-yellow-50 text-yellow-700 border border-yellow-250 text-xs font-bold">
-                            <Star className="w-3.5 h-3.5 fill-yellow-500 text-yellow-500" />
-                            {r.rating}
-                          </div>
+                    dashboardData.ratings.map((rating, index) => (
+                      <tr key={`${rating.email}-${index}`} className="transition hover:bg-slate-50">
+                        <td className="px-4 py-4 font-bold text-slate-950">
+                          <span className="inline-flex items-center gap-2">
+                            <Users className="h-4 w-4 text-slate-400" />
+                            {rating.name}
+                          </span>
                         </td>
-                        <td className="px-6 py-4 text-right text-gray-400 font-medium text-xs">
-                          {formatDate(r.created_at)}
+                        <td className="px-4 py-4 text-slate-600">
+                          <span className="inline-flex items-center gap-2">
+                            <Mail className="h-4 w-4 text-slate-400" />
+                            {rating.email}
+                          </span>
+                        </td>
+                        <td className="min-w-72 px-4 py-4 text-slate-600">
+                          <span className="inline-flex items-start gap-2">
+                            <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
+                            <span>{rating.address}</span>
+                          </span>
+                        </td>
+                        <td className="px-4 py-4 text-right">
+                          <RatingStars value={rating.rating} />
+                        </td>
+                        <td className="px-4 py-4 text-right text-xs font-semibold text-slate-500">
+                          <span className="inline-flex items-center gap-2">
+                            <Calendar className="h-4 w-4 text-slate-400" />
+                            {formatDate(rating.created_at)}
+                          </span>
                         </td>
                       </tr>
                     ))
                   )}
                 </tbody>
               </table>
-            )}
-          </div>
-        </div>
+            </div>
+          ) : null}
+        </Panel>
+
+        <RawDataPanel
+          title="Raw owner dashboard data"
+          data={{
+            sortConfig,
+            averageRating: dashboardData.averageRating,
+            ratings: dashboardData.ratings,
+            distribution,
+          }}
+        />
       </main>
     </div>
   );

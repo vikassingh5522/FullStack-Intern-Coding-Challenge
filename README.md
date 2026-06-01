@@ -193,7 +193,8 @@ erDiagram
    ```bash
    npm run dev
    ```
-   *The frontend will run on `http://localhost:5173` (or the next available port).*
+   *The frontend will run on `
+   ` (or the next available port).*
 
 ---
 

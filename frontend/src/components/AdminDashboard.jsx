@@ -1,155 +1,189 @@
-import React, { useState, useEffect } from 'react';
-import { api } from '../utils/api';
-import { 
-  Users, Store, Star, Plus, Search, ArrowUpDown, 
-  UserPlus, LogOut, Key, Shield, Filter, MapPin, Mail, Sparkles 
+import { useEffect, useState } from 'react';
+import {
+  AlertCircle,
+  ArrowUpDown,
+  Filter,
+  Mail,
+  MapPin,
+  Plus,
+  Search,
+  Shield,
+  Store,
+  UserPlus,
+  Users,
+  Star,
 } from 'lucide-react';
+import { api } from '../utils/api';
+import {
+  EmptyState,
+  Field,
+  Modal,
+  Notice,
+  PageHeader,
+  Panel,
+  PrimaryButton,
+  RawDataPanel,
+  RatingStars,
+  SecondaryButton,
+  StatCard,
+  TopBar,
+  inputClass,
+  inputWithIconClass,
+} from './ui';
+
+const initialStoreForm = { name: '', email: '', address: '', password: '' };
+const initialUserForm = { name: '', email: '', password: '', address: '', role: 'user' };
+
+function roleLabel(role) {
+  if (role === 'admin') return 'System Admin';
+  if (role === 'store_owner') return 'Store Owner';
+  return 'Normal User';
+}
+
+function roleBadgeClass(role) {
+  if (role === 'admin') return 'bg-violet-50 text-violet-700 ring-violet-200';
+  if (role === 'store_owner') return 'bg-amber-50 text-amber-700 ring-amber-200';
+  return 'bg-sky-50 text-sky-700 ring-sky-200';
+}
+
+function validateAccountForm(data) {
+  if (data.name.trim().length < 20 || data.name.trim().length > 60) {
+    return 'Name must be between 20 and 60 characters.';
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)) {
+    return 'Please enter a valid email address.';
+  }
+  if (data.address.trim().length === 0 || data.address.trim().length > 400) {
+    return 'Address must not be empty and cannot exceed 400 characters.';
+  }
+  if (data.password.length < 8 || data.password.length > 16) {
+    return 'Password must be between 8 and 16 characters.';
+  }
+  if (!/[A-Z]/.test(data.password)) {
+    return 'Password must contain at least one uppercase letter.';
+  }
+  if (!/[^A-Za-z0-9]/.test(data.password)) {
+    return 'Password must contain at least one special character.';
+  }
+  return '';
+}
+
+function SortHeader({ label, onClick, align = 'left' }) {
+  return (
+    <th className={`px-4 py-3 ${align === 'right' ? 'text-right' : 'text-left'}`}>
+      <button
+        type="button"
+        onClick={onClick}
+        className={`inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wide text-slate-500 transition hover:text-slate-900 ${
+          align === 'right' ? 'justify-end' : ''
+        }`}
+      >
+        {label}
+        <ArrowUpDown className="h-3.5 w-3.5" />
+      </button>
+    </th>
+  );
+}
 
 export default function AdminDashboard({ user, onLogout, onChangePasswordClick }) {
   const [stats, setStats] = useState({ totalUsers: 0, totalStores: 0, totalRatings: 0 });
-  const [activeTab, setActiveTab] = useState('stores'); // 'stores' or 'users'
-  
-  // Data lists
+  const [activeTab, setActiveTab] = useState('stores');
   const [stores, setStores] = useState([]);
   const [usersList, setUsersList] = useState([]);
-  
-  // Loading & error
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  
-  // Filter States
   const [storeFilters, setStoreFilters] = useState({ name: '', email: '', address: '', sortField: 'name', sortOrder: 'ASC' });
   const [userFilters, setUserFilters] = useState({ name: '', email: '', address: '', role: '', sortField: 'name', sortOrder: 'ASC' });
-  
-  // Modal States
   const [showStoreModal, setShowStoreModal] = useState(false);
   const [showUserModal, setShowUserModal] = useState(false);
-  const [selectedUser, setSelectedUser] = useState(null);
   const [selectedStore, setSelectedStore] = useState(null);
-  
-  // Modals Forms Data
-  const [storeForm, setStoreForm] = useState({ name: '', email: '', address: '', password: '' });
-  const [userForm, setUserForm] = useState({ name: '', email: '', password: '', address: '', role: 'user' });
+  const [selectedUser, setSelectedUser] = useState(null);
+  const [storeForm, setStoreForm] = useState(initialStoreForm);
+  const [userForm, setUserForm] = useState(initialUserForm);
   const [modalError, setModalError] = useState('');
   const [modalSuccess, setModalSuccess] = useState('');
   const [modalLoading, setModalLoading] = useState(false);
 
-  // Fetch statistics
-  const fetchStats = async () => {
-    try {
-      const data = await api.getStats();
-      setStats(data);
-    } catch (err) {
-      console.error(err);
-    }
-  };
-
-  // Fetch stores list
-  const fetchStores = async () => {
-    setLoading(true);
-    try {
-      const data = await api.getAdminStores(storeFilters);
-      setStores(data);
-    } catch (err) {
-      setError(err.message || 'Failed to fetch stores');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // Fetch users list
-  const fetchUsers = async () => {
-    setLoading(true);
-    try {
-      const data = await api.getAdminUsers(userFilters);
-      setUsersList(data);
-    } catch (err) {
-      setError(err.message || 'Failed to fetch users');
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
-    fetchStats();
+    api.getStats().then(setStats).catch(() => {});
   }, []);
 
   useEffect(() => {
-    if (activeTab === 'stores') {
-      fetchStores();
-    } else {
-      fetchUsers();
+    let cancelled = false;
+    async function loadRows() {
+      setLoading(true);
+      setError('');
+      try {
+        const rows = activeTab === 'stores' ? await api.getAdminStores(storeFilters) : await api.getAdminUsers(userFilters);
+        if (!cancelled) {
+          if (activeTab === 'stores') setStores(rows);
+          else setUsersList(rows);
+        }
+      } catch (err) {
+        if (!cancelled) setError(err.message || 'Failed to load dashboard data');
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
     }
+    loadRows();
+    return () => {
+      cancelled = true;
+    };
   }, [activeTab, storeFilters, userFilters]);
 
-  // Handle store sorting
-  const handleStoreSort = (field) => {
-    const isAsc = storeFilters.sortField === field && storeFilters.sortOrder === 'ASC';
-    setStoreFilters({
-      ...storeFilters,
+  const refreshStatsAndRows = async () => {
+    const nextStats = await api.getStats();
+    setStats(nextStats);
+    if (activeTab === 'stores') setStores(await api.getAdminStores(storeFilters));
+    else setUsersList(await api.getAdminUsers(userFilters));
+  };
+
+  const toggleStoreSort = (field) => {
+    setStoreFilters((current) => ({
+      ...current,
       sortField: field,
-      sortOrder: isAsc ? 'DESC' : 'ASC'
-    });
+      sortOrder: current.sortField === field && current.sortOrder === 'ASC' ? 'DESC' : 'ASC',
+    }));
   };
 
-  // Handle user sorting
-  const handleUserSort = (field) => {
-    const isAsc = userFilters.sortField === field && userFilters.sortOrder === 'ASC';
-    setUserFilters({
-      ...userFilters,
+  const toggleUserSort = (field) => {
+    setUserFilters((current) => ({
+      ...current,
       sortField: field,
-      sortOrder: isAsc ? 'DESC' : 'ASC'
-    });
+      sortOrder: current.sortField === field && current.sortOrder === 'ASC' ? 'DESC' : 'ASC',
+    }));
   };
 
-  // Forms validations
-  const validateForm = (data, isStore = false) => {
-    if (data.name.trim().length < 20 || data.name.trim().length > 60) {
-      return 'Name/Store Name must be between 20 and 60 characters.';
-    }
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(data.email)) {
-      return 'Please enter a valid email address.';
-    }
-    if (data.address.trim().length === 0 || data.address.trim().length > 400) {
-      return 'Address must not be empty and cannot exceed 400 characters.';
-    }
-    const password = data.password;
-    if (password.length < 8 || password.length > 16) {
-      return 'Password must be between 8 and 16 characters.';
-    }
-    if (!/[A-Z]/.test(password)) {
-      return 'Password must contain at least one uppercase letter.';
-    }
-    if (!/[^A-Za-z0-9]/.test(password)) {
-      return 'Password must contain at least one special character.';
-    }
-    return '';
-  };
-
-  // Create store
-  const handleCreateStore = async (e) => {
-    e.preventDefault();
+  const openStoreModal = () => {
     setModalError('');
     setModalSuccess('');
-    
-    const vErr = validateForm(storeForm, true);
-    if (vErr) {
-      setModalError(vErr);
+    setShowStoreModal(true);
+  };
+
+  const openUserModal = () => {
+    setModalError('');
+    setModalSuccess('');
+    setShowUserModal(true);
+  };
+
+  const handleCreateStore = async (event) => {
+    event.preventDefault();
+    setModalError('');
+    setModalSuccess('');
+
+    const validationError = validateAccountForm(storeForm);
+    if (validationError) {
+      setModalError(validationError);
       return;
     }
 
     setModalLoading(true);
     try {
       await api.addStore(storeForm);
-      setModalSuccess('Store and Store Owner successfully created!');
-      setStoreForm({ name: '', email: '', address: '', password: '' });
-      fetchStats();
-      fetchStores();
-      setTimeout(() => {
-        setShowStoreModal(false);
-        setModalSuccess('');
-      }, 2000);
+      setStoreForm(initialStoreForm);
+      setModalSuccess('Store and owner account created.');
+      await refreshStatsAndRows();
+      window.setTimeout(() => setShowStoreModal(false), 900);
     } catch (err) {
       setModalError(err.message || 'Failed to create store');
     } finally {
@@ -157,29 +191,24 @@ export default function AdminDashboard({ user, onLogout, onChangePasswordClick }
     }
   };
 
-  // Create user
-  const handleCreateUser = async (e) => {
-    e.preventDefault();
+  const handleCreateUser = async (event) => {
+    event.preventDefault();
     setModalError('');
     setModalSuccess('');
 
-    const vErr = validateForm(userForm, false);
-    if (vErr) {
-      setModalError(vErr);
+    const validationError = validateAccountForm(userForm);
+    if (validationError) {
+      setModalError(validationError);
       return;
     }
 
     setModalLoading(true);
     try {
       await api.addUser(userForm);
-      setModalSuccess('User successfully created!');
-      setUserForm({ name: '', email: '', password: '', address: '', role: 'user' });
-      fetchStats();
-      fetchUsers();
-      setTimeout(() => {
-        setShowUserModal(false);
-        setModalSuccess('');
-      }, 2000);
+      setUserForm(initialUserForm);
+      setModalSuccess('User account created.');
+      await refreshStatsAndRows();
+      window.setTimeout(() => setShowUserModal(false), 900);
     } catch (err) {
       setModalError(err.message || 'Failed to create user');
     } finally {
@@ -188,626 +217,272 @@ export default function AdminDashboard({ user, onLogout, onChangePasswordClick }
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col">
-      {/* Navbar */}
-      <nav className="bg-white border-b border-gray-200 sticky top-0 z-40 shadow-sm">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between h-16">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-lg bg-primary-600 flex items-center justify-center text-white shadow-md">
-                <Shield className="w-5 h-5" />
-              </div>
-              <span className="text-xl font-bold text-gray-900 tracking-tight">Admin Console</span>
-            </div>
-            
-            <div className="flex items-center gap-4">
-              <span className="hidden md:inline-block text-sm font-medium text-gray-600 bg-gray-100 px-3 py-1 rounded-full">
-                {user.email} (Administrator)
-              </span>
-              
+    <div className="min-h-screen bg-slate-100">
+      <TopBar
+        icon={Shield}
+        title="Admin Console"
+        subtitle="Store Rating Platform"
+        user={user}
+        roleLabel="System Administrator"
+        onLogout={onLogout}
+        onChangePasswordClick={onChangePasswordClick}
+      />
+
+      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+        <PageHeader
+          eyebrow="Operations"
+          title="Dashboard overview"
+          description="Manage stores, register users, inspect store ratings, and filter platform records from one workspace."
+          actions={
+            <>
+              <PrimaryButton onClick={openStoreModal}>
+                <Plus className="h-4 w-4" />
+                Add store
+              </PrimaryButton>
+              <SecondaryButton onClick={openUserModal}>
+                <UserPlus className="h-4 w-4" />
+                Add user
+              </SecondaryButton>
+            </>
+          }
+        />
+
+        <div className="mb-6 grid gap-4 md:grid-cols-3">
+          <StatCard icon={Users} label="Total users" value={stats.totalUsers} tone="blue" />
+          <StatCard icon={Store} label="Registered stores" value={stats.totalStores} tone="emerald" />
+          <StatCard icon={Star} label="Submitted ratings" value={stats.totalRatings} tone="amber" />
+        </div>
+
+        <Panel
+          title={activeTab === 'stores' ? 'Stores directory' : 'Users directory'}
+          subtitle={activeTab === 'stores' ? 'Filter by store name, email, and address.' : 'Filter by user profile and platform role.'}
+          right={
+            <div className="inline-flex rounded-md border border-slate-300 bg-white p-1 shadow-sm">
               <button
-                onClick={onChangePasswordClick}
-                className="flex items-center gap-1.5 px-3 py-1.5 border border-gray-300 text-gray-700 rounded-lg text-sm font-medium hover:bg-gray-50 transition-colors"
+                type="button"
+                onClick={() => setActiveTab('stores')}
+                className={`rounded px-3 py-1.5 text-sm font-bold transition ${activeTab === 'stores' ? 'bg-slate-950 text-white' : 'text-slate-600 hover:bg-slate-100'}`}
               >
-                <Key className="w-4 h-4" />
-                Change Password
+                Stores
               </button>
-
               <button
-                onClick={onLogout}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-white bg-red-600 rounded-lg text-sm font-medium hover:bg-red-700 transition-colors shadow-sm"
+                type="button"
+                onClick={() => setActiveTab('users')}
+                className={`rounded px-3 py-1.5 text-sm font-bold transition ${activeTab === 'users' ? 'bg-slate-950 text-white' : 'text-slate-600 hover:bg-slate-100'}`}
               >
-                <LogOut className="w-4 h-4" />
-                Logout
+                Users
               </button>
             </div>
-          </div>
-        </div>
-      </nav>
-
-      {/* Main Content */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        
-        {/* Header section */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
-          <div>
-            <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">Dashboard Overview</h1>
-            <p className="text-sm text-gray-500 mt-1">Manage physical stores, register administrative roles, and view user submitted ratings.</p>
-          </div>
-          <div className="flex gap-3">
-            <button
-              onClick={() => { setModalError(''); setModalSuccess(''); setShowStoreModal(true); }}
-              className="flex items-center gap-2 px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white rounded-lg text-sm font-semibold transition-all shadow-md hover:shadow-lg"
-            >
-              <Plus className="w-4 h-4" /> Add Store
-            </button>
-            <button
-              onClick={() => { setModalError(''); setModalSuccess(''); setShowUserModal(true); }}
-              className="flex items-center gap-2 px-4 py-2 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 rounded-lg text-sm font-semibold transition-all shadow-sm"
-            >
-              <UserPlus className="w-4 h-4" /> Add User
-            </button>
-          </div>
-        </div>
-
-        {/* Stats Panel */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-          <div className="bg-white p-6 rounded-2xl border border-gray-200 shadow-sm flex items-center gap-4">
-            <div className="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center flex-shrink-0">
-              <Users className="w-6 h-6" />
-            </div>
-            <div>
-              <span className="text-sm text-gray-500 font-medium">Total Registered Users</span>
-              <h3 className="text-3xl font-extrabold text-gray-900 mt-0.5">{stats.totalUsers}</h3>
-            </div>
-          </div>
-          <div className="bg-white p-6 rounded-2xl border border-gray-200 shadow-sm flex items-center gap-4">
-            <div className="w-12 h-12 rounded-xl bg-green-50 text-green-600 flex items-center justify-center flex-shrink-0">
-              <Store className="w-6 h-6" />
-            </div>
-            <div>
-              <span className="text-sm text-gray-500 font-medium">Total Active Stores</span>
-              <h3 className="text-3xl font-extrabold text-gray-900 mt-0.5">{stats.totalStores}</h3>
-            </div>
-          </div>
-          <div className="bg-white p-6 rounded-2xl border border-gray-200 shadow-sm flex items-center gap-4">
-            <div className="w-12 h-12 rounded-xl bg-yellow-50 text-yellow-600 flex items-center justify-center flex-shrink-0">
-              <Star className="w-6 h-6 fill-yellow-400 text-yellow-400" />
-            </div>
-            <div>
-              <span className="text-sm text-gray-500 font-medium">Total Ratings Submitted</span>
-              <h3 className="text-3xl font-extrabold text-gray-900 mt-0.5">{stats.totalRatings}</h3>
-            </div>
-          </div>
-        </div>
-
-        {/* Listings Section */}
-        <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
-          {/* Tabs */}
-          <div className="flex border-b border-gray-200 bg-gray-50">
-            <button
-              onClick={() => { setActiveTab('stores'); setError(''); }}
-              className={`flex-1 md:flex-initial flex items-center justify-center gap-2 px-6 py-4 font-semibold text-sm border-b-2 transition-colors ${activeTab === 'stores' ? 'border-primary-600 text-primary-600 bg-white' : 'border-transparent text-gray-500 hover:text-gray-900 hover:bg-gray-100'}`}
-            >
-              <Store className="w-4 h-4" />
-              Stores List
-            </button>
-            <button
-              onClick={() => { setActiveTab('users'); setError(''); }}
-              className={`flex-1 md:flex-initial flex items-center justify-center gap-2 px-6 py-4 font-semibold text-sm border-b-2 transition-colors ${activeTab === 'users' ? 'border-primary-600 text-primary-600 bg-white' : 'border-transparent text-gray-500 hover:text-gray-900 hover:bg-gray-100'}`}
-            >
-              <Users className="w-4 h-4" />
-              Users Directory
-            </button>
-          </div>
-
-          {/* Filtering Panel */}
-          <div className="p-4 bg-white border-b border-gray-100 flex flex-wrap items-center gap-4">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-gray-500 uppercase tracking-wider">
-              <Filter className="w-3.5 h-3.5" /> Filters:
+          }
+        >
+          <div className="border-b border-slate-200 p-4">
+            <div className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-slate-500">
+              <Filter className="h-4 w-4" />
+              Filters
             </div>
             {activeTab === 'stores' ? (
-              <>
-                <div className="relative flex-1 min-w-[200px]">
-                  <Search className="absolute left-3 top-2.5 w-4 h-4 text-gray-400" />
-                  <input
-                    type="text"
-                    placeholder="Search store name..."
-                    value={storeFilters.name}
-                    onChange={(e) => setStoreFilters({ ...storeFilters, name: e.target.value })}
-                    className="pl-9 pr-3 py-1.5 w-full border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
-                  />
-                </div>
-                <div className="relative flex-1 min-w-[200px]">
-                  <Mail className="absolute left-3 top-2.5 w-4 h-4 text-gray-400" />
-                  <input
-                    type="text"
-                    placeholder="Search email..."
-                    value={storeFilters.email}
-                    onChange={(e) => setStoreFilters({ ...storeFilters, email: e.target.value })}
-                    className="pl-9 pr-3 py-1.5 w-full border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
-                  />
-                </div>
-                <div className="relative flex-1 min-w-[200px]">
-                  <MapPin className="absolute left-3 top-2.5 w-4 h-4 text-gray-400" />
-                  <input
-                    type="text"
-                    placeholder="Search address..."
-                    value={storeFilters.address}
-                    onChange={(e) => setStoreFilters({ ...storeFilters, address: e.target.value })}
-                    className="pl-9 pr-3 py-1.5 w-full border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
-                  />
-                </div>
-              </>
+              <div className="grid gap-3 md:grid-cols-3">
+                <input className={inputWithIconClass} placeholder="Store name" value={storeFilters.name} onChange={(event) => setStoreFilters({ ...storeFilters, name: event.target.value })} />
+                <input className={inputWithIconClass} placeholder="Email" value={storeFilters.email} onChange={(event) => setStoreFilters({ ...storeFilters, email: event.target.value })} />
+                <input className={inputWithIconClass} placeholder="Address" value={storeFilters.address} onChange={(event) => setStoreFilters({ ...storeFilters, address: event.target.value })} />
+              </div>
             ) : (
-              <>
-                <div className="relative flex-1 min-w-[150px]">
-                  <Search className="absolute left-3 top-2.5 w-4 h-4 text-gray-400" />
-                  <input
-                    type="text"
-                    placeholder="Search user name..."
-                    value={userFilters.name}
-                    onChange={(e) => setUserFilters({ ...userFilters, name: e.target.value })}
-                    className="pl-9 pr-3 py-1.5 w-full border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
-                  />
-                </div>
-                <div className="relative flex-1 min-w-[150px]">
-                  <Mail className="absolute left-3 top-2.5 w-4 h-4 text-gray-400" />
-                  <input
-                    type="text"
-                    placeholder="Search email..."
-                    value={userFilters.email}
-                    onChange={(e) => setUserFilters({ ...userFilters, email: e.target.value })}
-                    className="pl-9 pr-3 py-1.5 w-full border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
-                  />
-                </div>
-                <div className="relative flex-1 min-w-[150px]">
-                  <MapPin className="absolute left-3 top-2.5 w-4 h-4 text-gray-400" />
-                  <input
-                    type="text"
-                    placeholder="Search address..."
-                    value={userFilters.address}
-                    onChange={(e) => setUserFilters({ ...userFilters, address: e.target.value })}
-                    className="pl-9 pr-3 py-1.5 w-full border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
-                  />
-                </div>
-                <div>
-                  <select
-                    value={userFilters.role}
-                    onChange={(e) => setUserFilters({ ...userFilters, role: e.target.value })}
-                    className="px-3 py-1.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
-                  >
-                    <option value="">All Roles</option>
-                    <option value="admin">System Admin</option>
-                    <option value="user">Normal User</option>
-                    <option value="store_owner">Store Owner</option>
-                  </select>
-                </div>
-              </>
-            )}
-          </div>
-
-          {/* Table Container */}
-          <div className="overflow-x-auto">
-            {loading ? (
-              <div className="flex items-center justify-center p-12">
-                <svg className="animate-spin h-8 w-8 text-primary-600" fill="none" viewBox="0 0 24 24">
-                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-                </svg>
-              </div>
-            ) : error ? (
-              <div className="p-8 text-center text-red-600 text-sm font-semibold">{error}</div>
-            ) : activeTab === 'stores' ? (
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="bg-gray-50 border-b border-gray-200 text-xs font-semibold text-gray-500 uppercase tracking-wider">
-                    <th onClick={() => handleStoreSort('name')} className="px-6 py-4 cursor-pointer hover:bg-gray-100 select-none">
-                      <div className="flex items-center gap-1">Store Name <ArrowUpDown className="w-3.5 h-3.5" /></div>
-                    </th>
-                    <th onClick={() => handleStoreSort('email')} className="px-6 py-4 cursor-pointer hover:bg-gray-100 select-none">
-                      <div className="flex items-center gap-1">Email <ArrowUpDown className="w-3.5 h-3.5" /></div>
-                    </th>
-                    <th onClick={() => handleStoreSort('address')} className="px-6 py-4 cursor-pointer hover:bg-gray-100 select-none">
-                      <div className="flex items-center gap-1">Address <ArrowUpDown className="w-3.5 h-3.5" /></div>
-                    </th>
-                    <th onClick={() => handleStoreSort('average_rating')} className="px-6 py-4 cursor-pointer hover:bg-gray-100 select-none text-right">
-                      <div className="flex items-center gap-1 justify-end">Rating <ArrowUpDown className="w-3.5 h-3.5" /></div>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-150 text-sm text-gray-700">
-                  {stores.length === 0 ? (
-                    <tr>
-                      <td colSpan="4" className="px-6 py-10 text-center text-gray-500">No stores found.</td>
-                    </tr>
-                  ) : (
-                    stores.map((s) => (
-                      <tr key={s.id} onClick={() => setSelectedStore(s)} className="hover:bg-gray-50 transition-colors cursor-pointer" title="Click to view details">
-                        <td className="px-6 py-4 font-semibold text-gray-900">{s.name}</td>
-                        <td className="px-6 py-4 text-gray-600">{s.email}</td>
-                        <td className="px-6 py-4 text-gray-500 truncate max-w-xs">{s.address}</td>
-                        <td className="px-6 py-4 text-right">
-                          <div className="flex items-center justify-end gap-1.5">
-                            <Star className="w-4 h-4 text-yellow-400 fill-yellow-400" />
-                            <span className="font-bold text-gray-900">{s.average_rating > 0 ? s.average_rating : 'N/A'}</span>
-                            <span className="text-xs text-gray-400">({s.total_ratings})</span>
-                          </div>
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            ) : (
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="bg-gray-50 border-b border-gray-200 text-xs font-semibold text-gray-500 uppercase tracking-wider">
-                    <th onClick={() => handleUserSort('name')} className="px-6 py-4 cursor-pointer hover:bg-gray-100 select-none">
-                      <div className="flex items-center gap-1">User Name <ArrowUpDown className="w-3.5 h-3.5" /></div>
-                    </th>
-                    <th onClick={() => handleUserSort('email')} className="px-6 py-4 cursor-pointer hover:bg-gray-100 select-none">
-                      <div className="flex items-center gap-1">Email <ArrowUpDown className="w-3.5 h-3.5" /></div>
-                    </th>
-                    <th onClick={() => handleUserSort('address')} className="px-6 py-4 cursor-pointer hover:bg-gray-100 select-none">
-                      <div className="flex items-center gap-1">Address <ArrowUpDown className="w-3.5 h-3.5" /></div>
-                    </th>
-                    <th onClick={() => handleUserSort('role')} className="px-6 py-4 cursor-pointer hover:bg-gray-100 select-none">
-                      <div className="flex items-center gap-1">Role <ArrowUpDown className="w-3.5 h-3.5" /></div>
-                    </th>
-                    <th onClick={() => handleUserSort('store_rating')} className="px-6 py-4 cursor-pointer hover:bg-gray-100 select-none text-right">
-                      <div className="flex items-center gap-1 justify-end">Store Rating <ArrowUpDown className="w-3.5 h-3.5" /></div>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-150 text-sm text-gray-700">
-                  {usersList.length === 0 ? (
-                    <tr>
-                      <td colSpan="5" className="px-6 py-10 text-center text-gray-500">No users found.</td>
-                    </tr>
-                  ) : (
-                    usersList.map((u) => (
-                      <tr key={u.id} onClick={() => setSelectedUser(u)} className="hover:bg-gray-50 transition-colors cursor-pointer" title="Click to view details">
-                        <td className="px-6 py-4 font-semibold text-gray-900">{u.name}</td>
-                        <td className="px-6 py-4 text-gray-600">{u.email}</td>
-                        <td className="px-6 py-4 text-gray-500 truncate max-w-xs">{u.address}</td>
-                        <td className="px-6 py-4">
-                          <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${u.role === 'admin' ? 'bg-purple-100 text-purple-800' : u.role === 'store_owner' ? 'bg-orange-100 text-orange-800' : 'bg-blue-100 text-blue-800'}`}>
-                            {u.role === 'admin' ? 'Sys Admin' : u.role === 'store_owner' ? 'Store Owner' : 'Normal User'}
-                          </span>
-                        </td>
-                        <td className="px-6 py-4 text-right">
-                          {u.role === 'store_owner' ? (
-                            <div className="flex items-center justify-end gap-1">
-                              <Star className="w-4 h-4 text-yellow-400 fill-yellow-400" />
-                              <span className="font-bold text-gray-900">{u.store_rating > 0 ? u.store_rating : 'N/A'}</span>
-                            </div>
-                          ) : (
-                            <span className="text-gray-400">-</span>
-                          )}
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            )}
-          </div>
-        </div>
-      </main>
-
-      {/* Store Creation Modal */}
-      {showStoreModal && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-black bg-opacity-40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl relative border border-gray-100">
-            <h3 className="text-xl font-bold text-gray-900 mb-2 flex items-center gap-2">
-              <Store className="w-5 h-5 text-primary-600" /> Register New Store
-            </h3>
-            <p className="text-xs text-gray-500 mb-6">Create a store registry. A linked store owner user account will be automatically created using the store's email.</p>
-            
-            {modalError && (
-              <div className="mb-4 rounded-lg bg-red-50 p-3 border border-red-200 flex gap-2 items-start text-xs font-medium text-red-800">
-                <AlertCircle className="w-4 h-4 text-red-500 flex-shrink-0 mt-0.5" />
-                <span>{modalError}</span>
-              </div>
-            )}
-            {modalSuccess && (
-              <div className="mb-4 rounded-lg bg-green-50 p-3 border border-green-200 flex gap-2 items-start text-xs font-medium text-green-850">
-                <Sparkles className="w-4 h-4 text-green-600 flex-shrink-0 mt-0.5" />
-                <span>{modalSuccess}</span>
-              </div>
-            )}
-
-            <form onSubmit={handleCreateStore} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-gray-600 uppercase mb-1">Store Name</label>
-                <input
-                  type="text"
-                  required
-                  value={storeForm.name}
-                  onChange={(e) => setStoreForm({ ...storeForm, name: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-                  placeholder="Min 20 characters, Max 60 characters"
-                />
-                <span className="text-[10px] text-gray-400 mt-1 block">Length: {storeForm.name.length} / 60</span>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-gray-600 uppercase mb-1">Store Email</label>
-                <input
-                  type="email"
-                  required
-                  value={storeForm.email}
-                  onChange={(e) => setStoreForm({ ...storeForm, email: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-                  placeholder="store.contact@example.com"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-gray-600 uppercase mb-1">Store Address</label>
-                <textarea
-                  required
-                  rows="2"
-                  value={storeForm.address}
-                  onChange={(e) => setStoreForm({ ...storeForm, address: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-                  placeholder="Physical address (max 400 characters)"
-                />
-                <span className="text-[10px] text-gray-400 mt-1 block">Length: {storeForm.address.length} / 400</span>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-gray-600 uppercase mb-1">Owner Password</label>
-                <input
-                  type="password"
-                  required
-                  value={storeForm.password}
-                  onChange={(e) => setStoreForm({ ...storeForm, password: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-                  placeholder="8-16 chars, 1 uppercase, 1 special char"
-                />
-                <div className="mt-1 flex gap-2 text-[10px] text-gray-500">
-                  <span className={storeForm.password.length >= 8 && storeForm.password.length <= 16 ? 'text-green-600 font-semibold' : ''}>✓ 8-16 chars</span>
-                  <span className={/[A-Z]/.test(storeForm.password) ? 'text-green-600 font-semibold' : ''}>✓ 1 Uppercase</span>
-                  <span className={/[^A-Za-z0-9]/.test(storeForm.password) ? 'text-green-600 font-semibold' : ''}>✓ 1 Special</span>
-                </div>
-              </div>
-
-              <div className="flex justify-end gap-3 pt-4">
-                <button
-                  type="button"
-                  onClick={() => setShowStoreModal(false)}
-                  className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg text-sm hover:bg-gray-50 font-semibold"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={modalLoading}
-                  className="px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white rounded-lg text-sm font-semibold disabled:opacity-50"
-                >
-                  {modalLoading ? 'Creating...' : 'Register Store'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* User Creation Modal */}
-      {showUserModal && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-black bg-opacity-40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl relative border border-gray-100">
-            <h3 className="text-xl font-bold text-gray-900 mb-2 flex items-center gap-2">
-              <UserPlus className="w-5 h-5 text-primary-600" /> Create System User
-            </h3>
-            <p className="text-xs text-gray-500 mb-6">Create either a system administrator user or normal platform user with password complexity rules.</p>
-            
-            {modalError && (
-              <div className="mb-4 rounded-lg bg-red-50 p-3 border border-red-200 flex gap-2 items-start text-xs font-medium text-red-800">
-                <AlertCircle className="w-4 h-4 text-red-500 flex-shrink-0 mt-0.5" />
-                <span>{modalError}</span>
-              </div>
-            )}
-            {modalSuccess && (
-              <div className="mb-4 rounded-lg bg-green-50 p-3 border border-green-200 flex gap-2 items-start text-xs font-medium text-green-805">
-                <Sparkles className="w-4 h-4 text-green-600 flex-shrink-0 mt-0.5" />
-                <span>{modalSuccess}</span>
-              </div>
-            )}
-
-            <form onSubmit={handleCreateUser} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-gray-600 uppercase mb-1">Role Type</label>
-                <select
-                  value={userForm.role}
-                  onChange={(e) => setUserForm({ ...userForm, role: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-                >
+              <div className="grid gap-3 md:grid-cols-4">
+                <input className={inputWithIconClass} placeholder="Name" value={userFilters.name} onChange={(event) => setUserFilters({ ...userFilters, name: event.target.value })} />
+                <input className={inputWithIconClass} placeholder="Email" value={userFilters.email} onChange={(event) => setUserFilters({ ...userFilters, email: event.target.value })} />
+                <input className={inputWithIconClass} placeholder="Address" value={userFilters.address} onChange={(event) => setUserFilters({ ...userFilters, address: event.target.value })} />
+                <select className={inputClass} value={userFilters.role} onChange={(event) => setUserFilters({ ...userFilters, role: event.target.value })}>
+                  <option value="">All roles</option>
+                  <option value="admin">System Admin</option>
                   <option value="user">Normal User</option>
-                  <option value="admin">System Administrator</option>
+                  <option value="store_owner">Store Owner</option>
                 </select>
               </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-gray-600 uppercase mb-1">Full Name</label>
-                <input
-                  type="text"
-                  required
-                  value={userForm.name}
-                  onChange={(e) => setUserForm({ ...userForm, name: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-                  placeholder="Min 20 characters, Max 60 characters"
-                />
-                <span className="text-[10px] text-gray-400 mt-1 block">Length: {userForm.name.length} / 60</span>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-gray-600 uppercase mb-1">Email Address</label>
-                <input
-                  type="email"
-                  required
-                  value={userForm.email}
-                  onChange={(e) => setUserForm({ ...userForm, email: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-                  placeholder="user@example.com"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-gray-600 uppercase mb-1">Residential/Office Address</label>
-                <textarea
-                  required
-                  rows="2"
-                  value={userForm.address}
-                  onChange={(e) => setUserForm({ ...userForm, address: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-                  placeholder="Residential address (max 400 characters)"
-                />
-                <span className="text-[10px] text-gray-400 mt-1 block">Length: {userForm.address.length} / 400</span>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-gray-600 uppercase mb-1">Password</label>
-                <input
-                  type="password"
-                  required
-                  value={userForm.password}
-                  onChange={(e) => setUserForm({ ...userForm, password: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-                  placeholder="8-16 chars, 1 uppercase, 1 special char"
-                />
-                <div className="mt-1 flex gap-2 text-[10px] text-gray-500 font-medium">
-                  <span className={userForm.password.length >= 8 && userForm.password.length <= 16 ? 'text-green-600 font-semibold' : ''}>✓ 8-16 chars</span>
-                  <span className={/[A-Z]/.test(userForm.password) ? 'text-green-600 font-semibold' : ''}>✓ 1 Uppercase</span>
-                  <span className={/[^A-Za-z0-9]/.test(userForm.password) ? 'text-green-600 font-semibold' : ''}>✓ 1 Special</span>
-                </div>
-              </div>
-
-              <div className="flex justify-end gap-3 pt-4">
-                <button
-                  type="button"
-                  onClick={() => setShowUserModal(false)}
-                  className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg text-sm hover:bg-gray-50 font-semibold"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={modalLoading}
-                  className="px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white rounded-lg text-sm font-semibold disabled:opacity-50"
-                >
-                  {modalLoading ? 'Creating...' : 'Create User'}
-                </button>
-              </div>
-            </form>
+            )}
           </div>
-        </div>
-      )}
 
-      {/* User Details Modal */}
-      {selectedUser && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-black bg-opacity-40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl relative border border-gray-100">
-            <button
-              onClick={() => setSelectedUser(null)}
-              className="absolute top-4 right-4 text-gray-400 hover:text-gray-600 transition-colors"
-            >
-              &times;
-            </button>
-            <h3 className="text-xl font-bold text-gray-900 mb-4 flex items-center gap-2">
-              <Users className="w-5 h-5 text-primary-600" /> User Details
-            </h3>
-            <div className="space-y-3.5 text-sm text-gray-700">
-              <div>
-                <span className="text-xs font-semibold text-gray-400 uppercase block">Full Name</span>
-                <span className="font-bold text-gray-900">{selectedUser.name}</span>
-              </div>
-              <div>
-                <span className="text-xs font-semibold text-gray-400 uppercase block">Email Address</span>
-                <span className="text-gray-800">{selectedUser.email}</span>
-              </div>
-              <div>
-                <span className="text-xs font-semibold text-gray-400 uppercase block">Residential/Office Address</span>
-                <span className="text-gray-800 break-words">{selectedUser.address}</span>
-              </div>
-              <div>
-                <span className="text-xs font-semibold text-gray-400 uppercase block">Role Type</span>
-                <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold mt-1 ${selectedUser.role === 'admin' ? 'bg-purple-100 text-purple-800' : selectedUser.role === 'store_owner' ? 'bg-orange-100 text-orange-800' : 'bg-blue-100 text-blue-800'}`}>
-                  {selectedUser.role === 'admin' ? 'System Administrator' : selectedUser.role === 'store_owner' ? 'Store Owner' : 'Normal User'}
-                </span>
-              </div>
-              {selectedUser.role === 'store_owner' && (
-                <div className="pt-2 border-t border-gray-100 mt-2">
-                  <span className="text-xs font-semibold text-gray-400 uppercase block">Store Managed</span>
-                  <span className="font-semibold text-gray-800">{selectedUser.store_name || 'N/A'}</span>
-                  <span className="text-xs font-semibold text-gray-400 uppercase block mt-2">Store Rating</span>
-                  <div className="flex items-center gap-1.5 mt-1 font-bold text-yellow-600">
-                    <Star className="w-4 h-4 text-yellow-400 fill-yellow-400" />
-                    <span>{selectedUser.store_rating > 0 ? selectedUser.store_rating : 'No Ratings'}</span>
-                  </div>
-                </div>
-              )}
+          {error ? <div className="p-4"><Notice>{error}</Notice></div> : null}
+          {loading ? <div className="p-10 text-center text-sm font-semibold text-slate-500">Loading records...</div> : null}
+
+          {!loading && activeTab === 'stores' ? (
+            <div className="overflow-x-auto">
+              <table className="min-w-full text-left text-sm">
+                <thead className="border-b border-slate-200 bg-slate-50">
+                  <tr>
+                    <SortHeader label="Store" onClick={() => toggleStoreSort('name')} />
+                    <SortHeader label="Email" onClick={() => toggleStoreSort('email')} />
+                    <SortHeader label="Address" onClick={() => toggleStoreSort('address')} />
+                    <SortHeader label="Rating" align="right" onClick={() => toggleStoreSort('average_rating')} />
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {stores.length === 0 ? (
+                    <tr><td colSpan="4"><EmptyState title="No stores found" description="Adjust filters or add a store." /></td></tr>
+                  ) : (
+                    stores.map((store) => (
+                      <tr key={store.id} className="cursor-pointer transition hover:bg-slate-50" onClick={() => setSelectedStore(store)}>
+                        <td className="px-4 py-4 font-bold text-slate-950">{store.name}</td>
+                        <td className="px-4 py-4 text-slate-600">{store.email}</td>
+                        <td className="min-w-72 px-4 py-4 text-slate-600">{store.address}</td>
+                        <td className="px-4 py-4 text-right">
+                          <span className="inline-flex items-center gap-2 rounded-md bg-amber-50 px-2.5 py-1 text-sm font-bold text-amber-700 ring-1 ring-amber-200">
+                            <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
+                            {Number(store.average_rating) > 0 ? store.average_rating : '0.00'}
+                          </span>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
             </div>
-            <div className="flex justify-end mt-6">
-              <button
-                onClick={() => setSelectedUser(null)}
-                className="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-lg text-sm font-semibold transition-colors"
-              >
-                Close Details
-              </button>
+          ) : null}
+
+          {!loading && activeTab === 'users' ? (
+            <div className="overflow-x-auto">
+              <table className="min-w-full text-left text-sm">
+                <thead className="border-b border-slate-200 bg-slate-50">
+                  <tr>
+                    <SortHeader label="Name" onClick={() => toggleUserSort('name')} />
+                    <SortHeader label="Email" onClick={() => toggleUserSort('email')} />
+                    <SortHeader label="Address" onClick={() => toggleUserSort('address')} />
+                    <SortHeader label="Role" onClick={() => toggleUserSort('role')} />
+                    <SortHeader label="Store rating" align="right" onClick={() => toggleUserSort('store_rating')} />
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {usersList.length === 0 ? (
+                    <tr><td colSpan="5"><EmptyState title="No users found" description="Adjust filters or create a user." /></td></tr>
+                  ) : (
+                    usersList.map((item) => (
+                      <tr key={item.id} className="cursor-pointer transition hover:bg-slate-50" onClick={() => setSelectedUser(item)}>
+                        <td className="px-4 py-4 font-bold text-slate-950">{item.name}</td>
+                        <td className="px-4 py-4 text-slate-600">{item.email}</td>
+                        <td className="min-w-72 px-4 py-4 text-slate-600">{item.address}</td>
+                        <td className="px-4 py-4">
+                          <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-bold ring-1 ${roleBadgeClass(item.role)}`}>
+                            {roleLabel(item.role)}
+                          </span>
+                        </td>
+                        <td className="px-4 py-4 text-right font-bold text-slate-900">
+                          {item.role === 'store_owner' ? Number(item.store_rating || 0).toFixed(2) : '-'}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+        </Panel>
+
+        <RawDataPanel
+          title="Raw dashboard data"
+          data={{
+            stats,
+            activeTab,
+            storeFilters,
+            userFilters,
+            stores,
+            users: usersList,
+          }}
+        />
+      </main>
+
+      {showStoreModal ? (
+        <Modal title="Register store" subtitle="Creates a store and linked store-owner account." icon={Store} onClose={() => setShowStoreModal(false)}>
+          <EntityForm form={storeForm} setForm={setStoreForm} onSubmit={handleCreateStore} loading={modalLoading} error={modalError} success={modalSuccess} submitLabel="Create store" />
+        </Modal>
+      ) : null}
+
+      {showUserModal ? (
+        <Modal title="Create user" subtitle="Create a normal user or another system administrator." icon={UserPlus} onClose={() => setShowUserModal(false)}>
+          <EntityForm form={userForm} setForm={setUserForm} onSubmit={handleCreateUser} loading={modalLoading} error={modalError} success={modalSuccess} submitLabel="Create user" includeRole />
+        </Modal>
+      ) : null}
+
+      {selectedStore ? (
+        <Modal title="Store details" icon={Store} onClose={() => setSelectedStore(null)}>
+          <div className="space-y-4 text-sm">
+            <Detail label="Store name" value={selectedStore.name} />
+            <Detail label="Email" value={selectedStore.email} />
+            <Detail label="Address" value={selectedStore.address} />
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wide text-slate-500">Community rating</p>
+              <div className="mt-2 flex items-center gap-3">
+                <RatingStars value={Math.round(Number(selectedStore.average_rating || 0))} />
+                <span className="font-bold text-slate-950">{Number(selectedStore.average_rating || 0).toFixed(2)} / 5</span>
+                <span className="text-slate-500">({selectedStore.total_ratings || 0} ratings)</span>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        </Modal>
+      ) : null}
 
-      {/* Store Details Modal */}
-      {selectedStore && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-black bg-opacity-40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl relative border border-gray-100">
-            <button
-              onClick={() => setSelectedStore(null)}
-              className="absolute top-4 right-4 text-gray-400 hover:text-gray-600 transition-colors"
-            >
-              &times;
-            </button>
-            <h3 className="text-xl font-bold text-gray-900 mb-4 flex items-center gap-2">
-              <Store className="w-5 h-5 text-primary-600" /> Store Details
-            </h3>
-            <div className="space-y-3.5 text-sm text-gray-700">
-              <div>
-                <span className="text-xs font-semibold text-gray-400 uppercase block">Store Name</span>
-                <span className="font-bold text-gray-900">{selectedStore.name}</span>
-              </div>
-              <div>
-                <span className="text-xs font-semibold text-gray-400 uppercase block">Store Email</span>
-                <span className="text-gray-800">{selectedStore.email}</span>
-              </div>
-              <div>
-                <span className="text-xs font-semibold text-gray-400 uppercase block">Store Location Address</span>
-                <span className="text-gray-800 break-words">{selectedStore.address}</span>
-              </div>
-              <div className="pt-2 border-t border-gray-100 mt-2">
-                <span className="text-xs font-semibold text-gray-400 uppercase block">Community Score</span>
-                <div className="flex items-center gap-1.5 mt-1 font-bold text-yellow-600">
-                  <Star className="w-4.5 h-4.5 text-yellow-400 fill-yellow-400" />
-                  <span className="text-base text-gray-900">{selectedStore.average_rating > 0 ? selectedStore.average_rating : '0.0'} / 5</span>
-                  <span className="text-xs font-normal text-gray-400">({selectedStore.total_ratings} user rating(s))</span>
-                </div>
-              </div>
+      {selectedUser ? (
+        <Modal title="User details" icon={Users} onClose={() => setSelectedUser(null)}>
+          <div className="space-y-4 text-sm">
+            <Detail label="Name" value={selectedUser.name} />
+            <Detail label="Email" value={selectedUser.email} />
+            <Detail label="Address" value={selectedUser.address} />
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wide text-slate-500">Role</p>
+              <span className={`mt-2 inline-flex rounded-full px-2.5 py-1 text-xs font-bold ring-1 ${roleBadgeClass(selectedUser.role)}`}>
+                {roleLabel(selectedUser.role)}
+              </span>
             </div>
-            <div className="flex justify-end mt-6">
-              <button
-                onClick={() => setSelectedStore(null)}
-                className="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-lg text-sm font-semibold transition-colors"
-              >
-                Close Details
-              </button>
-            </div>
+            {selectedUser.role === 'store_owner' ? (
+              <>
+                <Detail label="Managed store" value={selectedUser.store_name || 'N/A'} />
+                <Detail label="Store rating" value={Number(selectedUser.store_rating || 0).toFixed(2)} />
+              </>
+            ) : null}
           </div>
-        </div>
-      )}
+        </Modal>
+      ) : null}
+    </div>
+  );
+}
+
+function EntityForm({ form, setForm, onSubmit, loading, error, success, submitLabel, includeRole = false }) {
+  return (
+    <form className="space-y-4" onSubmit={onSubmit}>
+      {error ? <Notice><span className="inline-flex items-center gap-2"><AlertCircle className="h-4 w-4" />{error}</span></Notice> : null}
+      {success ? <Notice tone="success">{success}</Notice> : null}
+      {includeRole ? (
+        <Field label="Role">
+          <select className={inputClass} value={form.role} onChange={(event) => setForm({ ...form, role: event.target.value })}>
+            <option value="user">Normal User</option>
+            <option value="admin">System Administrator</option>
+          </select>
+        </Field>
+      ) : null}
+      <Field label={includeRole ? 'Full name' : 'Store name'} icon={Search} hint={`${form.name.length}/60 characters, minimum 20`}>
+        <input className={inputWithIconClass} required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder="Minimum 20 characters" />
+      </Field>
+      <Field label="Email address" icon={Mail}>
+        <input className={inputWithIconClass} type="email" required value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} placeholder="name@example.com" />
+      </Field>
+      <Field label="Address" icon={MapPin} hint={`${form.address.length}/400 characters`}>
+        <textarea className={`${inputClass} pl-9`} required rows="3" value={form.address} onChange={(event) => setForm({ ...form, address: event.target.value })} placeholder="Full address" />
+      </Field>
+      <Field label="Password" hint="8-16 characters, at least one uppercase letter and one special character">
+        <input className={inputClass} type="password" required value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} placeholder="Password" />
+      </Field>
+      <div className="flex justify-end gap-3 pt-2">
+        <PrimaryButton type="submit" disabled={loading}>
+          {loading ? 'Saving...' : submitLabel}
+        </PrimaryButton>
+      </div>
+    </form>
+  );
+}
+
+function Detail({ label, value }) {
+  return (
+    <div>
+      <p className="text-xs font-bold uppercase tracking-wide text-slate-500">{label}</p>
+      <p className="mt-1 break-words font-semibold text-slate-950">{value}</p>
     </div>
   );
 }
